@@ -310,10 +310,10 @@ function legerData(kelas, mode) {      // mode 'murni' = nilai mentah sebelum ko
   }) });
   const rows = d.rows.map((r, i) => ({
     no: i + 1, nis: r.s.NIS, nama: r.s.Nama, cells: r.cells, siap: r.siap,
-    jml: r.siap ? Math.round(r.cells.reduce((a, c) => a + c.v, 0) * 100) / 100 : null, rank: null
+    jml: r.cells.some(c => c.v !== null) ? Math.round(r.cells.reduce((a, c) => a + (c.v || 0), 0) * 100) / 100 : null, rank: null
   }));
-  const urut = rows.filter(r => r.siap).map(r => r.jml).sort((a, b) => b - a);       // peringkat kompetisi: nilai sama → peringkat sama
-  rows.forEach(r => { if (r.siap) r.rank = urut.indexOf(r.jml) + 1; });
+  const urut = rows.filter(r => r.jml !== null).map(r => r.jml).sort((a, b) => b - a);   // peringkat kompetisi: nilai sama → peringkat sama; otomatis, berubah mengikuti nilai terisi
+  rows.forEach(r => { if (r.jml !== null) r.rank = urut.indexOf(r.jml) + 1; });
   return {
     mapel: d.mapel, rows, kelas, sem: S.semester === 'Genap' ? 'II' : 'I', sekolah: (S.namaSekolah || '').toUpperCase(), periode: S.periode,
     kepsek: { nama: S.namaKepsek || '', nip: S.nipKepsek || '' }, wali: { nama: kl.Wali || '', nip: kl.WaliNIP || '' },
@@ -341,8 +341,8 @@ function paintLeger() {
     '<div class="tw"><table class="tbl lg-tbl"><thead><tr><th rowspan="2" class="t-c">No. Urut</th><th rowspan="2" class="sc">Nama</th><th colspan="' + n + '" class="t-c">Mata Pelajaran</th><th rowspan="2" class="t-c">Jumlah</th><th rowspan="2" class="t-c">Rank</th></tr>' +
     '<tr>' + L.mapel.map(m => '<th class="t-c" title="' + esc(m.Nama) + ' (KKM ' + m.KKM + ')">' + esc(m.Kode) + '</th>').join('') + '</tr></thead><tbody>' +
     L.rows.map(r => '<tr><td class="t-c num mute">' + r.no + '</td><td class="sc"><b>' + esc(r.nama) + '</b></td>' + r.cells.map(c => '<td class="t-c num ' + (c.bad ? 'bad' : '') + '">' + fmt(c.v) + '</td>').join('') +
-      '<td class="t-c num"><b>' + (r.jml === null ? '<span class="mute">–</span>' : fmt(r.jml)) + '</b></td><td class="t-c num"><b>' + (r.rank === null ? '<span class="mute">–</span>' : r.rank) + '</b></td></tr>').join('') + '</tbody></table></div>' +
-    (L.belum ? '<p class="hint mt">Jumlah dan rank baru muncul untuk siswa yang seluruh nilai mapelnya sudah terisi. Nilai merah berada di bawah KKM/KKTP.</p>' : '<p class="hint mt">Nilai merah berada di bawah KKM/KKTP.</p>') +
+      '<td class="t-c num' + (r.siap ? '' : ' mute') + '"><b>' + (r.jml === null ? '<span class="mute">–</span>' : fmt(r.jml)) + '</b></td><td class="t-c num' + (r.siap ? '' : ' mute') + '"><b>' + (r.rank === null ? '<span class="mute">–</span>' : r.rank) + '</b></td></tr>').join('') + '</tbody></table></div>' +
+    (L.belum ? '<p class="hint mt">Jumlah dan rank dihitung otomatis. Baris berwarna pudar masih sementara karena ada mapel yang belum terisi; nilainya berubah mengikuti nilai yang masuk. Nilai merah berada di bawah KKM/KKTP.</p>' : '<p class="hint mt">Nilai merah berada di bawah KKM/KKTP.</p>') +
     '<div class="lg-ttd">' + ttd('Kepala Sekolah', L.kepsek, 'Mengetahui,') + ttd('Wali Kelas ' + esc(L.kelas), L.wali, esc(L.tgl)) + '</div>' +
     ((!S.namaKepsek || !L.wali.nama) ? '<p class="hint mt">' + ic('info') + ' Isi nama dan NIP Kepala Sekolah di menu Pengaturan, serta nama dan NIP wali kelas di Data Saya → Kelas, agar tanda tangan terisi otomatis.</p>' : '') + '</div>';
 }
@@ -389,12 +389,15 @@ async function legerExcel(mode) {
     const row = 8 + i, zebra = i % 2 ? C.cream : 'FFFFFFFF';
     put(row, 1, 1, r.no, { color: C.mute, bg: zebra, box: true, h2: 21 });
     put(row, 2, 2, r.nama, { h: 'left', indent: 1, bold: true, bg: zebra, box: true });
-    r.cells.forEach((x, j) => put(row, 3 + j, 3 + j, x.v === null ? '' : x.v, { bg: x.bad ? C.redSoft : zebra, color: x.bad ? C.red : C.ink, bold: x.bad, box: true }));
-    put(row, cJ, cJ, r.jml === null ? '' : r.jml, { bold: true, bg: C.amberSoft, box: true });
-    put(row, cR, cR, r.rank === null ? '' : r.rank, { bold: true, bg: medal[r.rank] || zebra, box: true, size: 12 });
+    r.cells.forEach((x, j) => put(row, 3 + j, 3 + j, x.v === null ? null : x.v, { bg: x.bad ? C.redSoft : zebra, color: x.bad ? C.red : C.ink, bold: x.bad, box: true }));
+    const A = ws.getCell(row, 3).address, B = ws.getCell(row, 2 + n).address, J = ws.getCell(row, cJ).address, JR = ws.getCell(8, cJ).address, JE = ws.getCell(7 + L.rows.length, cJ).address;
+    const inc = r.siap ? {} : { italic: true, color: C.mute };      // baris sementara (mapel belum lengkap) tampil pudar
+    // Rumus hidup: bila nilai diedit di Excel, Jumlah dan Rank ikut dihitung ulang (hasil awal ikut disimpan agar langsung tampil)
+    put(row, cJ, cJ, { formula: 'IF(COUNT(' + A + ':' + B + ')=0,"",ROUND(SUM(' + A + ':' + B + '),2))', result: r.jml === null ? '' : r.jml }, Object.assign({ bold: true, bg: C.amberSoft, box: true }, inc));
+    put(row, cR, cR, { formula: 'IF(' + J + '="","",RANK(' + J + ',$' + JR.replace(/(\D+)(\d+)/, '$1$$$2') + ':$' + JE.replace(/(\D+)(\d+)/, '$1$$$2') + ',0))', result: r.rank === null ? '' : r.rank }, Object.assign({ bold: true, bg: medal[r.rank] || zebra, box: true, size: 12 }, inc));
   });
   let y = 8 + L.rows.length;
-  put(y, 1, T, 'Nilai merah = di bawah KKM/KKTP.   Jumlah dan Rank hanya untuk siswa yang seluruh nilai mapelnya sudah terisi.', { size: 9, italic: true, color: C.mute, h: 'left', h2: 18 }); y += 2;
+  put(y, 1, T, 'Nilai merah = di bawah KKM/KKTP.   Jumlah dan Rank otomatis (rumus Excel); baris pudar = masih ada mapel yang belum terisi.', { size: 9, italic: true, color: C.mute, h: 'left', h2: 18 }); y += 2;
   // Tanda tangan simetris: blok kiri & kanan sama lebar, teks rata tengah
   const lw = Math.max(2, Math.min(5, Math.floor(T / 2) - 1)), l1 = 1, l2 = lw, r1 = T - lw + 1, r2 = T;
   put(y, l1, l2, 'Mengetahui,', { h2: 20 }); put(y, r1, r2, L.tgl);
