@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2B0F0B">
+  <meta name="description" content="Nilai Konversi dan rekap nilai rapor otomatis berbasis KKM/KKTP, siap diimpor ke e-Rapor.">
+  <title>E_Konversi Nilai Baguyo — Nilai Konversi &amp; Rekap Nilai Rapor</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232B0F0B'/%3E%3Cpath d='M32 14 10 26l22 12 22-12z' fill='%23F5B942'/%3E%3Cpath d='M18 33v10c0 4 6 8 14 8s14-4 14-8V33l-14 7z' fill='%23F5B942'/%3E%3C/svg%3E">
+
+  <!-- Koneksi awal lebih cepat -->
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+
+  <!-- Tipografi: Plus Jakarta Sans -->
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Ikon: Material Symbols Outlined — HANYA subset ikon yang dipakai -->
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:FILL@0..1&icon_names=add,arrow_forward,bar_chart,calculate,check_circle,chevron_left,chevron_right,close,dark_mode,dashboard,database,delete,download,edit,edit_note,error,fact_check,grid_on,groups,history,info,inventory_2,light_mode,lock,lock_open,logout,manage_accounts,menu,menu_book,person_add,picture_as_pdf,refresh,restart_alt,save,school,search,settings,sync_alt,table_chart,task_alt,trending_up,tune,upload_file,visibility,visibility_off,warning&display=block" rel="stylesheet">
+
+  <link rel="stylesheet" href="css/style.css?v=2.1.0">
+</head>
+<body class="public">
+  <noscript><p style="padding:24px;color:#fff">Aplikasi ini memerlukan JavaScript.</p></noscript>
+
+  <div id="splash" role="status" aria-live="polite">
+    <div class="in">
+      <div class="lg-i"><span class="ms fill">school</span></div>
+      <div class="h3 appn">E_Konversi Nilai Baguyo</div>
+      <p class="mute cap" style="margin-top:6px">Menyiapkan aplikasi…</p>
+    </div>
+  </div>
+
+  <aside id="side" class="side" aria-label="Navigasi utama">
+    <div class="brand">
+      <div class="lg-i" id="brandLogo"><span class="ms fill">school</span></div>
+      <div><b id="brandName" class="appn">E_Konversi Nilai Baguyo</b><small id="brandSchool">Nilai Konversi &amp; rekap nilai rapor</small></div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-f">
+      <button class="nav-i" data-act="theme" aria-label="Ganti tema terang atau gelap"><span class="ms" id="themeIc">light_mode</span><span id="themeTx">Mode Terang</span></button>
+      <button class="nav-i" data-act="logout"><span class="ms">logout</span><span>Keluar</span></button>
+    </div>
+  </aside>
+  <div class="ov-nav" id="ovNav" data-act="closeNav"></div>
+
+  <main class="main" id="main">
+    <header class="top" id="top">
+      <button class="btn btn-ghost btn-ic menu-b" data-act="openNav" aria-label="Buka menu"><span class="ms">menu</span></button>
+      <div class="ttl">
+        <div class="crumb" id="crumb"></div>
+        <div class="h3" id="pageTitle">Dashboard</div>
+      </div>
+      <span class="badge b-ok" id="saveState" hidden role="status" aria-live="polite"></span>
+      <select class="select" id="ownerSel" data-ch="ownerSel" aria-label="Lihat data milik pengguna" title="Superadmin: pilih data pengguna yang ingin dilihat dan dikelola" hidden></select>
+      <span class="badge b-warn" id="periodChip" hidden></span>
+      <button class="btn btn-ghost btn-ic" id="syncBtn" data-act="refresh" aria-label="Segarkan data"><span class="ms">refresh</span></button>
+      <div class="user-chip">
+        <div class="who"><b id="uName">—</b><small id="uRole">—</small></div>
+        <div class="av" id="uAv" aria-hidden="true">?</div>
+      </div>
+    </header>
+
+    <div id="viewBanner" class="card-sm" role="status" hidden style="margin-bottom:16px;border-color:var(--accent);background:rgba(var(--accent-rgb),.1)"></div>
+    <div id="app-container"></div>
+
+    <footer class="foot" id="foot">
+      <span>© <span id="yr"></span> <span class="appn">E_Konversi Nilai Baguyo</span>. Seluruh hak dilindungi.</span>
+      <span>Nilai Konversi &amp; rekap nilai siap e-Rapor</span>
+    </footer>
+  </main>
+
+  <nav class="bnav" id="bnav" aria-label="Navigasi cepat"></nav>
+  <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+  <div id="modalRoot"></div>
+
+  <!-- Urutan penting: config → core → halaman → app. Naikkan ?v= saat memperbarui agar cache browser ikut baru. -->
+  <script src="js/config.js?v=2.1.0"></script>
+  <script src="js/core.js?v=2.1.0"></script>
+  <script src="js/pages1.js?v=2.1.0"></script>
+  <script src="js/pages2.js?v=2.1.0"></script>
+  <script src="js/pages3.js?v=2.1.0"></script>
+  <script src="js/app.js?v=2.1.0"></script>
+</body>
+</html>
