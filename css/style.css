@@ -304,3 +304,5 @@ body.public .main { margin-left: 0; padding: 0; }
 .lg-gap { height: 56px; }
 .lg-nm { font-weight: 700; text-decoration: underline; }
 @media (max-width: 640px) { .lg-ttd { grid-template-columns: 1fr; } .lg-ttd > .lg-sg:last-child { padding-left: 0; } }
+
+.lg-tbl td.lg-cv { background: rgba(var(--accent-rgb), .16); font-weight: 700; }
