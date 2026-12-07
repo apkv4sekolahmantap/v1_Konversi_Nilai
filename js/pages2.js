@@ -324,7 +324,7 @@ function legerData(kelas, mode) {      // mode 'murni' = nilai mentah sebelum ko
     tgl: (S.kotaTtd ? S.kotaTtd + ', ' : '') + tglId(), belum: rows.filter(r => !r.siap).length
   };
 }
-const LG = { mode: 'konversi' };      // tampilan pratinjau Leger: 'murni' | 'konversi'
+const LGR = { mode: 'konversi' };      // tampilan pratinjau Leger: 'murni' | 'konversi'
 Pages.leger = { title: 'Leger Nilai', tpl: () => '<div id="lgBody"></div>', show: el => renderLeger(el) };
 function renderLeger(el) {
   const host = $('#lgBody', el), K = selKelasOpts();
@@ -335,10 +335,10 @@ function renderLeger(el) {
     '<div class="tabs" role="tablist" aria-label="Tampilan leger"><button class="tab" role="tab" data-act="lgMode" data-m="murni" id="lgTm">Nilai Murni</button><button class="tab" role="tab" data-act="lgMode" data-m="konversi" id="lgTk">Nilai Konversi</button></div><div class="chips" id="lgChips"></div></div><div id="lgNote"></div><div id="lgSheet"></div></div>';
   paintLeger();
 }
-Act.lgMode = el => { LG.mode = el.dataset.m === 'murni' ? 'murni' : 'konversi'; paintLeger(); };
+Act.lgMode = el => { LGR.mode = el.dataset.m === 'murni' ? 'murni' : 'konversi'; paintLeger(); };
 Ch.lgSel = el => { Sel.kelas = el.value; renderLeger($('.page[data-page=leger]')); };
 function paintLeger() {
-  const L = legerData(Sel.kelas, LG.mode), n = L.mapel.length, S = DB.settings, kv = LG.mode !== 'murni';
+  const L = legerData(Sel.kelas, LGR.mode), n = L.mapel.length, S = DB.settings, kv = LGR.mode !== 'murni';
   $('#lgTm').classList.toggle('on', !kv); $('#lgTk').classList.toggle('on', kv); $('#lgTm').setAttribute('aria-selected', String(!kv)); $('#lgTk').setAttribute('aria-selected', String(kv));
   const need = L.stat.filter(s => s.total > 0 && s.conv < s.total);
   $('#lgNote').innerHTML = kv && need.length ? '<div class="card-sm" style="border-color:var(--accent);margin-bottom:14px"><b>' + ic('warning', 'amber') + ' Belum semua nilai dikonversi</b><p class="mute cap" style="margin:6px 0 10px">Mapel yang hasil Nilai Konversinya belum tersimpan (tampil memakai nilai murni): ' + need.map(s => '<b>' + esc(s.kode) + '</b> (' + s.conv + '/' + s.total + ')').join(', ') + '. Buka menu Nilai Konversi, pilih mapel, lalu tekan <b>Simpan Hasil Konversi</b>. Bila sudah disimpan tetapi tetap sama, tekan tombol segarkan di pojok atas dan pastikan Kode.gs terbaru sudah di-deploy sebagai versi baru.</p><button class="btn btn-sm" data-act="go" data-p="konversi">' + ic('calculate') + 'Buka Nilai Konversi</button></div>' : '';
@@ -422,12 +422,12 @@ Act.legerXlsMurni = b => guard(b, () => legerExcel('murni'));
 Act.legerXlsKonversi = b => guard(b, () => legerExcel('konversi'));
 Act.legerXls = Act.legerXlsKonversi;      // kompatibilitas
 Act.legerPdf = b => guard(b, async () => {
-  const L = legerData(Sel.kelas, LG.mode), n = L.mapel.length; if (!n || !L.rows.length) throw new Error('Kelas ini belum memiliki siswa atau mata pelajaran.');
+  const L = legerData(Sel.kelas, LGR.mode), n = L.mapel.length; if (!n || !L.rows.length) throw new Error('Kelas ini belum memiliki siswa atau mata pelajaran.');
   await Promise.all([loadLib('jspdf'), loadLib('autotable')]);
   const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
   doc.setTextColor(0); doc.setFont('times', 'bold'); doc.setFontSize(14);
   doc.text('DAFTAR NILAI SEMESTER ' + L.sem, W / 2, 38, { align: 'center' }); doc.text(L.sekolah || 'NAMA SEKOLAH', W / 2, 56, { align: 'center' });
-  doc.setFontSize(11); doc.text('KELAS ' + L.kelas.toUpperCase(), 40, 78); doc.text('LEGER · ' + (LG.mode === 'murni' ? 'NILAI MURNI' : 'NILAI KONVERSI'), 40, 94);
+  doc.setFontSize(11); doc.text('KELAS ' + L.kelas.toUpperCase(), 40, 78); doc.text('LEGER · ' + (LGR.mode === 'murni' ? 'NILAI MURNI' : 'NILAI KONVERSI'), 40, 94);
   const c = (t, o) => Object.assign({ content: t, styles: { halign: 'center', valign: 'middle' } }, o || {});
   const head = [[c('NO. URUT', { rowSpan: 2 }), c('NAMA', { rowSpan: 2 }), c('MATA PELAJARAN', { colSpan: n }), c('JUMLAH', { rowSpan: 2 }), c('RANK', { rowSpan: 2 })], L.mapel.map(m => c(m.Kode))];
   const body = L.rows.map(r => [r.no, r.nama].concat(r.cells.map(x => x.v === null ? '' : String(x.v)), [r.jml === null ? '' : String(r.jml), r.rank === null ? '' : String(r.rank)]));

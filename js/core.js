@@ -323,7 +323,8 @@ function renderNav() {
 function setActiveNav(p) { $$('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === p)); }
 
 function go(name, opt) {
-  const def = Pages[name]; if (!def) return;
+  const def = Pages[name];
+  if (!def) { if (name !== 'dashboard' && name !== 'landing') { toast('Halaman belum termuat sempurna. Muat ulang dengan Ctrl+Shift+R.', 'warn', 5000); if (Pages.dashboard && App.user) return go('dashboard'); } return; }
   const hash = '#/' + (name === 'landing' ? '' : name);
   if (location.hash !== hash && !(hash === '#/' && !location.hash)) { try { history[go.fromHash ? 'replaceState' : 'pushState'](null, '', hash); } catch (e) {} }
   if (def.auth !== false) {
@@ -333,14 +334,15 @@ function go(name, opt) {
   }
   const host = $('#app-container');
   let el = host.querySelector('.page[data-page="' + name + '"]');
-  if (!el) { el = document.createElement('section'); el.className = 'page'; el.dataset.page = name; el.innerHTML = def.tpl(); host.appendChild(el); if (def.init) def.init(el); }
+  if (!el) { el = document.createElement('section'); el.className = 'page'; el.dataset.page = name; try { el.innerHTML = def.tpl(); host.appendChild(el); if (def.init) def.init(el); } catch (e) { console.error('Halaman ' + name + ':', e); el.innerHTML = '<div class="card"><div class="retry"><p>Halaman ini gagal ditampilkan.</p><button class="btn" data-act="reloadPage">Muat ulang halaman</button></div></div>'; host.appendChild(el); } }
   $$('.page', host).forEach(p => p.hidden = p !== el);
   App.page = name;
   document.body.classList.toggle('public', def.auth === false);
   if (def.auth !== false) { setActiveNav(name); $('#pageTitle').textContent = def.title; $('#crumb').textContent = DB ? DB.settings.namaSekolah : ''; closeNav(); }
   window.scrollTo({ top: 0, behavior: 'instant' });
-  if (def.show) def.show(el, opt || {});
+  try { if (def.show) def.show(el, opt || {}); } catch (e) { console.error('Halaman ' + name + ':', e); el.innerHTML = '<div class="card"><div class="retry"><p>Terjadi kendala saat membuka halaman ini.</p><button class="btn" data-act="reloadPage">Coba lagi</button></div></div>'; }
 }
+Act.reloadPage = () => { const n = App.page; const h = $('#app-container'); const el = h && h.querySelector('.page[data-page="' + n + '"]'); if (el) el.remove(); go(n); };
 Act.go = el => go(el.dataset.p);
 function rerender() { const p = Pages[App.page]; if (p && p.show) p.show($('.page[data-page="' + App.page + '"]'), { soft: true }); }
 
