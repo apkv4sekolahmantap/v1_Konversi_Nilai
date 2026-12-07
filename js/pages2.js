@@ -302,8 +302,12 @@ Act.lpPdf = b => guard(b, async () => { const x = lpExportData(), bad = {}; x.bo
 // Dihitung di perangkat dari data bootstrap (instan, tanpa panggilan server). Nilai = nilai akhir efektif (akhirOf).
 // ════════════════════════════════════════════════════════
 const tglId = () => new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-function legerData(kelas) {
-  const d = rekapData(kelas), S = DB.settings, kl = DB.kelas.find(k => k.Nama === kelas) || {};
+function legerData(kelas, mode) {      // mode 'murni' = nilai mentah sebelum konversi; selain itu = nilai akhir (hasil Nilai Konversi/penyesuaian)
+  const d0 = rekapData(kelas), S = DB.settings, kl = DB.kelas.find(k => k.Nama === kelas) || {};
+  const d = mode !== 'murni' ? d0 : Object.assign({}, d0, { rows: d0.rows.map(r => {
+    const cells = d0.mapel.map(m => { const v = murniOf(r.s.NIS, m.Kode); return { v, bad: v !== null && v < m.KKM }; });
+    return Object.assign({}, r, { cells, siap: cells.length > 0 && cells.every(x => x.v !== null) });
+  }) });
   const rows = d.rows.map((r, i) => ({
     no: i + 1, nis: r.s.NIS, nama: r.s.Nama, cells: r.cells, siap: r.siap,
     jml: r.siap ? Math.round(r.cells.reduce((a, c) => a + c.v, 0) * 100) / 100 : null, rank: null
@@ -321,7 +325,7 @@ function renderLeger(el) {
   const host = $('#lgBody', el), K = selKelasOpts();
   if (!K.list.length) { host.innerHTML = pageHead('Leger Nilai', '') + '<div class="card">' + emptyState('database', 'Belum ada kelas', 'Tambahkan kelas, siswa, dan mata pelajaran Anda di menu Data Saya.', '<div class="mt"><button class="btn btn-primary" data-act="go" data-p="master">Buka Data Saya</button></div>') + '</div>'; return; }
   host.innerHTML = pageHead('Leger Nilai', 'Daftar nilai seluruh mata pelajaran satu kelas lengkap dengan jumlah, peringkat, dan kolom tanda tangan. Siap diunduh dan dicetak.',
-    '<button class="btn" data-act="legerXls">' + ic('grid_on') + 'Excel</button><button class="btn btn-primary" data-act="legerPdf">' + ic('picture_as_pdf') + 'PDF</button>') +
+    '<button class="btn" data-act="legerXlsMurni" title="Unduh Excel berisi nilai murni (sebelum konversi)">' + ic('grid_on') + 'Excel Nilai Murni</button><button class="btn" data-act="legerXlsKonversi" title="Unduh Excel berisi Nilai Konversi (hasil akhir)">' + ic('grid_on') + 'Excel Nilai Konversi</button><button class="btn btn-primary" data-act="legerPdf">' + ic('picture_as_pdf') + 'PDF</button>') +
     '<div class="card"><div class="row" style="margin-bottom:16px"><div class="field grow" style="min-width:160px;max-width:240px"><label for="lgK">Kelas</label><select class="select" id="lgK" data-ch="lgSel">' + K.html + '</select></div><div class="chips" id="lgChips"></div></div><div id="lgSheet"></div></div>';
   paintLeger();
 }
@@ -343,23 +347,67 @@ function paintLeger() {
     ((!S.namaKepsek || !L.wali.nama) ? '<p class="hint mt">' + ic('info') + ' Isi nama dan NIP Kepala Sekolah di menu Pengaturan, serta nama dan NIP wali kelas di Data Saya → Kelas, agar tanda tangan terisi otomatis.</p>' : '') + '</div>';
 }
 function legerFilename(ext) { return 'Leger_' + safeName(Sel.kelas) + '_' + stamp() + '.' + ext; }
-Act.legerXls = b => guard(b, async () => {
-  const L = legerData(Sel.kelas), n = L.mapel.length; if (!n || !L.rows.length) throw new Error('Kelas ini belum memiliki siswa atau mata pelajaran.');
-  await loadLib('xlsx');
-  const cJ = 2 + n, cR = 3 + n, aoa = [['DAFTAR NILAI SEMESTER ' + L.sem], [L.sekolah], ['KELAS ' + L.kelas.toUpperCase()], ['LEGER'], []];
-  aoa.push(['NO. URUT', 'NAMA', 'MATA PELAJARAN'].concat(Array(n - 1).fill(''), ['JUMLAH', 'RANK']));
-  aoa.push(['', ''].concat(L.mapel.map(m => m.Kode), ['', '']));
-  L.rows.forEach(r => aoa.push([r.no, r.nama].concat(r.cells.map(c => c.v === null ? '' : c.v), [r.jml === null ? '' : r.jml, r.rank === null ? '' : r.rank])));
-  aoa.push([]); const w = 2 + Math.floor(n / 2);
-  const sig = (i, a, b) => { const row = Array(cR + 1).fill(''); row[1] = a; row[w] = b; aoa.push(row); };
-  sig(0, 'Mengetahui,', L.tgl); sig(1, 'Kepala Sekolah', 'Wali Kelas ' + L.kelas); aoa.push([], [], []);
-  sig(2, L.kepsek.nama, L.wali.nama); sig(3, 'NIP. ' + L.kepsek.nip, 'NIP. ' + L.wali.nip);
-  const ws = XLSX.utils.aoa_to_sheet(aoa), m = (r1, c1, r2, c2) => ({ s: { r: r1, c: c1 }, e: { r: r2, c: c2 } });
-  ws['!merges'] = [m(5, 0, 6, 0), m(5, 1, 6, 1), m(5, 2, 5, 1 + n), m(5, cJ, 6, cJ), m(5, cR, 6, cR)];
-  ws['!cols'] = [{ wch: 9 }, { wch: 32 }].concat(L.mapel.map(() => ({ wch: 8 })), [{ wch: 10 }, { wch: 8 }]);
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, ('Leger ' + L.kelas).slice(0, 30));
-  deliver(new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), legerFilename('xlsx'));
-});
+// Excel berformat (ExcelJS): judul tengah, header bertingkat, zebra, peringkat berwarna, blok tanda tangan simetris, siap cetak A4 landscape.
+async function legerExcel(mode) {
+  const L = legerData(Sel.kelas, mode), n = L.mapel.length; if (!n || !L.rows.length) throw new Error('Kelas ini belum memiliki siswa atau mata pelajaran.');
+  await loadLib('exceljs');
+  const T = n + 4, cJ = n + 3, cR = n + 4, murni = mode === 'murni';
+  const C = { maroon: 'FF3B1410', amber: 'FFF5B942', amberSoft: 'FFFFF3D6', cream: 'FFFFFAF0', line: 'FFD9C7B3', ink: 'FF2B0F0B', red: 'FFC62828', redSoft: 'FFFDECEA', blue: 'FF2F5D8C', mute: 'FF7A6A60' };
+  const wb = new ExcelJS.Workbook(); wb.creator = AN(); wb.created = new Date();
+  const ws = wb.addWorksheet(('Leger ' + L.kelas).replace(/[\\\/\?\*\[\]:]/g, '-').slice(0, 30), {
+    views: [{ state: 'frozen', xSplit: 2, ySplit: 7, showGridLines: false }],
+    pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, printTitlesRow: '6:7', margins: { left: .4, right: .4, top: .5, bottom: .6, header: .3, footer: .3 } }
+  });
+  ws.headerFooter.oddFooter = '&L&8' + AN() + '&R&8Halaman &P dari &N';
+  ws.getColumn(1).width = 9; ws.getColumn(2).width = 34; for (let c = 3; c < cJ; c++) ws.getColumn(c).width = 9; ws.getColumn(cJ).width = 12; ws.getColumn(cR).width = 9;
+  const fill = rgb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: rgb } });
+  const thin = { style: 'thin', color: { argb: C.line } }, box = { top: thin, left: thin, bottom: thin, right: thin };
+  const put = (r, c1, c2, val, o) => {
+    o = o || {}; if (c2 > c1) ws.mergeCells(r, c1, r, c2);
+    const cell = ws.getCell(r, c1); cell.value = val;
+    cell.font = { name: 'Calibri', size: o.size || 11, bold: !!o.bold, italic: !!o.italic, color: { argb: o.color || C.ink }, underline: !!o.underline };
+    cell.alignment = { horizontal: o.h || 'center', vertical: 'middle', wrapText: !!o.wrap, indent: o.indent || 0 };
+    if (o.bg) for (let c = c1; c <= c2; c++) ws.getCell(r, c).fill = fill(o.bg);
+    if (o.box) for (let c = c1; c <= c2; c++) ws.getCell(r, c).border = box;
+    if (o.h2) ws.getRow(r).height = o.h2; return cell;
+  };
+  // Kop (semua rata tengah agar simetris)
+  put(1, 1, T, 'DAFTAR NILAI SEMESTER ' + L.sem, { size: 18, bold: true, color: C.maroon, h2: 30 });
+  put(2, 1, T, L.sekolah || 'NAMA SEKOLAH', { size: 14, bold: true, h2: 24 });
+  put(3, 1, T, 'KELAS ' + L.kelas.toUpperCase() + '   ·   LEGER   ·   ' + (L.periode || ''), { size: 11, bold: true, color: C.mute, h2: 20 });
+  put(4, 1, T, murni ? 'NILAI MURNI  (sebelum Nilai Konversi)' : 'NILAI KONVERSI  (hasil akhir)', { size: 11, bold: true, color: murni ? 'FFFFFFFF' : C.maroon, bg: murni ? C.blue : C.amber, h2: 22 });
+  ws.getRow(5).height = 8;
+  // Header bertingkat
+  const hd = { bold: true, color: 'FFFFFFFF', bg: C.maroon, box: true, wrap: true };
+  ['NO.\nURUT', 'NAMA'].forEach((t, i) => { ws.mergeCells(6, i + 1, 7, i + 1); const x = put(6, i + 1, i + 1, t, hd); ws.getCell(7, i + 1).fill = fill(C.maroon); ws.getCell(7, i + 1).border = box; });
+  put(6, 3, 2 + n, 'MATA PELAJARAN', Object.assign({ size: 12, h2: 26 }, hd));
+  L.mapel.forEach((m, j) => put(7, 3 + j, 3 + j, m.Kode, { bold: true, color: C.maroon, bg: C.amber, box: true, h2: 24 }));
+  [[cJ, 'JUMLAH'], [cR, 'RANK']].forEach(c => { ws.mergeCells(6, c[0], 7, c[0]); put(6, c[0], c[0], c[1], hd); ws.getCell(7, c[0]).fill = fill(C.maroon); ws.getCell(7, c[0]).border = box; });
+  // Isi
+  const medal = { 1: 'FFFFE08A', 2: 'FFE5E7EB', 3: 'FFF3D2B3' };
+  L.rows.forEach((r, i) => {
+    const row = 8 + i, zebra = i % 2 ? C.cream : 'FFFFFFFF';
+    put(row, 1, 1, r.no, { color: C.mute, bg: zebra, box: true, h2: 21 });
+    put(row, 2, 2, r.nama, { h: 'left', indent: 1, bold: true, bg: zebra, box: true });
+    r.cells.forEach((x, j) => put(row, 3 + j, 3 + j, x.v === null ? '' : x.v, { bg: x.bad ? C.redSoft : zebra, color: x.bad ? C.red : C.ink, bold: x.bad, box: true }));
+    put(row, cJ, cJ, r.jml === null ? '' : r.jml, { bold: true, bg: C.amberSoft, box: true });
+    put(row, cR, cR, r.rank === null ? '' : r.rank, { bold: true, bg: medal[r.rank] || zebra, box: true, size: 12 });
+  });
+  let y = 8 + L.rows.length;
+  put(y, 1, T, 'Nilai merah = di bawah KKM/KKTP.   Jumlah dan Rank hanya untuk siswa yang seluruh nilai mapelnya sudah terisi.', { size: 9, italic: true, color: C.mute, h: 'left', h2: 18 }); y += 2;
+  // Tanda tangan simetris: blok kiri & kanan sama lebar, teks rata tengah
+  const lw = Math.max(2, Math.min(5, Math.floor(T / 2) - 1)), l1 = 1, l2 = lw, r1 = T - lw + 1, r2 = T;
+  put(y, l1, l2, 'Mengetahui,', { h2: 20 }); put(y, r1, r2, L.tgl);
+  put(y + 1, l1, l2, 'Kepala Sekolah', { bold: true }); put(y + 1, r1, r2, 'Wali Kelas ' + L.kelas, { bold: true });
+  for (let k = 2; k <= 4; k++) ws.getRow(y + k).height = 20;
+  put(y + 5, l1, l2, L.kepsek.nama || '(................................)', { bold: true, underline: true, h2: 20 }); put(y + 5, r1, r2, L.wali.nama || '(................................)', { bold: true, underline: true });
+  put(y + 6, l1, l2, 'NIP. ' + (L.kepsek.nip || '................'), { color: C.mute }); put(y + 6, r1, r2, 'NIP. ' + (L.wali.nip || '................'), { color: C.mute });
+  const buf = await wb.xlsx.writeBuffer();
+  deliver(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'Leger_' + safeName(Sel.kelas) + (murni ? '_Nilai-Murni_' : '_Nilai-Konversi_') + stamp() + '.xlsx');
+}
+Act.legerXlsMurni = b => guard(b, () => legerExcel('murni'));
+Act.legerXlsKonversi = b => guard(b, () => legerExcel('konversi'));
+Act.legerXls = Act.legerXlsKonversi;      // kompatibilitas
 Act.legerPdf = b => guard(b, async () => {
   const L = legerData(Sel.kelas), n = L.mapel.length; if (!n || !L.rows.length) throw new Error('Kelas ini belum memiliki siswa atau mata pelajaran.');
   await Promise.all([loadLib('jspdf'), loadLib('autotable')]);
